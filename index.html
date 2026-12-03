@@ -784,28 +784,38 @@ function compute(){
   const lenOf=c=>straight+2*Math.PI*(r0+c);
   const total=p.N*p.ns; let left=total;
   // 繞線模擬：每層沿齒軸來回排線（第 1 層由軛部側往極靴側），六角緊密排列；
-  // 走到端點時，先在端點往外疊繞迴繞圈數（每匝落在下一層、下下層…的端點位置），再往回排。
-  const rows=[], occ=[];
-  const row=k=>{while(rows.length<=k){const kk=rows.length; rows.push(posAt(rw+kk*pr,ph0+(kk%2)*pa/2)); occ.push(new Map());} return rows[k];};
+  // 走到端點時，先在端點「同一排」（與端點導線同高、緊貼極靴或軛部側面）往外並排多繞迴繞圈數，再往回排。
+  const rows=[], W=[], D2=(pa-1e-6)**2;
+  const row=k=>{while(rows.length<=k){const kk=rows.length; rows.push(posAt(rw+kk*pr,ph0+(kk%2)*pa/2));} return rows[k];};
+  const hitW=(c,y)=>W.some(w=>(w.c-c)**2+(w.y-y)**2<D2);
+  const inWin=(c,y)=>{const xc=x0+c; return y>=yTop(xc)-1e-9&&y<=yBot(xc)+1e-9;};
   // 外側 / 內側 對應到 軛部端或極靴端：外轉式 外=極靴端；內轉式 外=軛部端
   const nShoe=sg>0?p.nro:p.nri, nYoke=sg>0?p.nri:p.nro;
-  let seq=0;
-  const put=(k,idx)=>{occ[k].set(idx,seq++); left--;};
-  let k=0, toShoe=true, empty=0, guard=0;
-  while(left>0&&k<500&&guard++<2000){
-    const R0=row(k), n=R0.length;
+  const put=(c,y)=>{W.push({c,y}); left--;};
+  let k=0, toShoe=true, empty=0;
+  while(left>0&&k<500){
+    const R0=row(k), n=R0.length, c=rw+k*pr;
     if(!n){k++; if(++empty>3) break; continue;} empty=0;
-    for(let q=0;q<n&&left>0;q++){const idx=toShoe?q:n-1-q; if(!occ[k].has(idx)) put(k,idx);}
+    let endW=null;
+    for(let q=0;q<n&&left>0;q++){const y=R0[toShoe?q:n-1-q]; if(!hitW(c,y)){put(c,y); endW=W[W.length-1];}}
     const ex=toShoe?nShoe:nYoke;
-    for(let j=1;j<=ex&&left>0;j++){const Rj=row(k+j); if(!Rj.length) break;
-      let idx=-1; if(toShoe){for(let q=Rj.length-1;q>=0;q--) if(!occ[k+j].has(q)){idx=q;break;}} else {for(let q=0;q<Rj.length;q++) if(!occ[k+j].has(q)){idx=q;break;}}
-      if(idx<0) break; put(k+j,idx);}
+    if(endW&&ex>0){
+      let cc=endW.c;
+      for(let j=0;j<ex&&left>0;j++){
+        let tries=0; do{cc+=pa;}while(hitW(cc,endW.y)&&++tries<50);
+        if(!inWin(cc,endW.y)) break;
+        put(cc,endW.y);
+      }
+    }
     k++; toShoe=!toShoe;
   }
+  // 依層（徑向位置）分組，供繪圖與逐層表使用
+  const grp=new Map();
+  W.forEach((w,i)=>{const key=Math.max(0,Math.round((w.c-rw)/pr)); if(!grp.has(key)) grp.set(key,[]); grp.get(key).push(w);});
   const layers=[]; let start=0;
-  for(let kk=0;kk<rows.length;kk++){const m=occ[kk]; if(!m.size) continue;
-    const ent=[...m.entries()].sort((a,b)=>a[1]-b[1]), c=rw+kk*pr, ys=ent.map(e=>rows[kk][e[0]]), n=ys.length, len=lenOf(c);
-    layers.push({k:layers.length,n,cap:rows[kk].length,c,len,sumL:n*len,cs:ys.map(()=>c),ys,cmax:c,start});
+  for(const key of [...grp.keys()].sort((a,b)=>a-b)){const ws=grp.get(key), n=ws.length;
+    const cs=ws.map(w=>w.c), ys=ws.map(w=>w.y), sumL=cs.reduce((a,c)=>a+lenOf(c),0), cAvg=cs.reduce((a,c)=>a+c,0)/n;
+    layers.push({k:layers.length,n,cap:Math.max(n,(rows[key]||[]).length),c:cAvg,len:sumL/n,sumL,cs,ys,cmax:Math.max(...cs),start});
     start+=n;}
   if(left>0){R.err='超過 500 層，請檢查匝數、線徑與可繞線長度。';return R;}
   const sum=layers.reduce((s,L)=>s+L.sumL,0);           // mm, all wire positions
