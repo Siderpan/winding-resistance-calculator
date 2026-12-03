@@ -783,31 +783,41 @@ function compute(){
   const straight=2*(Lp-2*r0)+2*(bp-2*r0);
   const lenOf=c=>straight+2*Math.PI*(r0+c);
   const total=p.N*p.ns; let left=total;
-  // 繞線模擬：每層沿齒軸來回排線（第 1 層由軛部側往極靴側），六角緊密排列；
-  // 走到端點時，先在端點「同一排」（與端點導線同高、緊貼極靴或軛部側面）往外並排多繞迴繞圈數，再往回排。
+  // 繞線：前面各層照六角交叉排列來回排線（第 1 層由軛部側往極靴側），不受迴繞影響；
+  // 迴繞圈數只加在最後一層：在最後一層的外側／內側端點，沿同一排（與端點導線同高）往外並排多繞 n 匝。
   const rows=[], W=[], D2=(pa-1e-6)**2;
   const row=k=>{while(rows.length<=k){const kk=rows.length; rows.push(posAt(rw+kk*pr,ph0+(kk%2)*pa/2));} return rows[k];};
   const hitW=(c,y)=>W.some(w=>(w.c-c)**2+(w.y-y)**2<D2);
   const inWin=(c,y)=>{const xc=x0+c; return y>=yTop(xc)-1e-9&&y<=yBot(xc)+1e-9;};
   // 外側 / 內側 對應到 軛部端或極靴端：外轉式 外=極靴端；內轉式 外=軛部端
   const nShoe=sg>0?p.nro:p.nri, nYoke=sg>0?p.nri:p.nro;
-  const put=(c,y)=>{W.push({c,y}); left--;};
+  const nEx=Math.min(nShoe+nYoke,Math.max(0,total-1));
+  let mainLeft=total-nEx;
+  const put=(c,y,k)=>{W.push({c,y,k}); left--;};
   let k=0, toShoe=true, empty=0;
-  while(left>0&&k<500){
+  while(mainLeft>0&&k<500){
     const R0=row(k), n=R0.length, c=rw+k*pr;
     if(!n){k++; if(++empty>3) break; continue;} empty=0;
-    let endW=null;
-    for(let q=0;q<n&&left>0;q++){const y=R0[toShoe?q:n-1-q]; if(!hitW(c,y)){put(c,y); endW=W[W.length-1];}}
-    const ex=toShoe?nShoe:nYoke;
-    if(endW&&ex>0){
-      let cc=endW.c;
-      for(let j=0;j<ex&&left>0;j++){
-        let tries=0; do{cc+=pa;}while(hitW(cc,endW.y)&&++tries<50);
-        if(!inWin(cc,endW.y)) break;
-        put(cc,endW.y);
-      }
-    }
+    for(let q=0;q<n&&mainLeft>0;q++){put(c,R0[toShoe?q:n-1-q],k); mainLeft--;}
     k++; toShoe=!toShoe;
+  }
+  if(nEx>0&&W.length){
+    const kL=W[W.length-1].k;
+    // 端點參考導線：最後一層（若最後一層沒排到該端，就往前一層找）在該端最靠邊的導線
+    const endRef=shoe=>{for(let kk=kL;kk>=Math.max(0,kL-1);kk--){const ws=W.filter(w=>w.k===kk); if(!ws.length) continue;
+        const R0=rows[kk], yEnd=shoe?R0[R0.length-1]:R0[0];
+        const hit=ws.find(w=>Math.abs(w.y-yEnd)<1e-9); if(hit) return hit;}
+      return null;};
+    for(const [shoe,cnt] of [[true,Math.min(nShoe,nEx)],[false,nEx-Math.min(nShoe,nEx)]]){
+      const ref=endRef(shoe); if(!ref) continue;
+      let cc=ref.c;
+      for(let j=0;j<cnt&&left>0;j++){let tries=0; do{cc+=pa;}while(hitW(cc,ref.y)&&++tries<50);
+        if(!inWin(cc,ref.y)) break; put(cc,ref.y,-1);}
+    }
+  }
+  if(left>0&&W.length){ // 迴繞放不下的匝數，接著照常排在外層
+    let kk=Math.max(...W.filter(w=>w.k>=0).map(w=>w.k))+1, tS=kk%2===0;
+    while(left>0&&kk<500){const R0=row(kk), n=R0.length, c=rw+kk*pr; for(let q=0;q<n&&left>0;q++){const y=R0[tS?q:n-1-q]; if(!hitW(c,y)) put(c,y,kk);} kk++; tS=!tS;}
   }
   // 依層（徑向位置）分組，供繪圖與逐層表使用
   const grp=new Map();
