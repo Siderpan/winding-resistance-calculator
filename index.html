@@ -784,7 +784,7 @@ function compute(){
   const lenOf=c=>straight+2*Math.PI*(r0+c);
   const total=p.N*p.ns; let left=total;
   // 繞線：前面各層照六角交叉排列來回排線（第 1 層由軛部側往極靴側），不受迴繞影響；
-  // 迴繞圈數只加在最後一層：在最後一層的外側／內側端點，沿同一排（與端點導線同高）往外並排多繞 n 匝。
+  // 迴繞圈數只加在最後一層：在外側／內側端點，沿齒軸方向直排多繞 n 匝。
   const rows=[], W=[], D2=(pa-1e-6)**2;
   const row=k=>{while(rows.length<=k){const kk=rows.length; rows.push(posAt(rw+kk*pr,ph0+(kk%2)*pa/2));} return rows[k];};
   const hitW=(c,y)=>W.some(w=>(w.c-c)**2+(w.y-y)**2<D2);
@@ -803,16 +803,16 @@ function compute(){
   }
   if(nEx>0&&W.length){
     const kL=W[W.length-1].k;
-    // 端點參考導線：最後一層（若最後一層沒排到該端，就往前一層找）在該端最靠邊的導線
-    const endRef=shoe=>{for(let kk=kL;kk>=Math.max(0,kL-1);kk--){const ws=W.filter(w=>w.k===kk); if(!ws.length) continue;
-        const R0=rows[kk], yEnd=shoe?R0[R0.length-1]:R0[0];
-        const hit=ws.find(w=>Math.abs(w.y-yEnd)<1e-9); if(hit) return hit;}
-      return null;};
+    // 迴繞匝沿齒軸方向直排：從該端端點起，在最後一層（該端還空著時）或再外一層，往內連續排 n 匝，落在六角凹槽位置
     for(const [shoe,cnt] of [[true,Math.min(nShoe,nEx)],[false,nEx-Math.min(nShoe,nEx)]]){
-      const ref=endRef(shoe); if(!ref) continue;
-      let cc=ref.c;
-      for(let j=0;j<cnt&&left>0;j++){let tries=0; do{cc+=pa;}while(hitW(cc,ref.y)&&++tries<50);
-        if(!inWin(cc,ref.y)) break; put(cc,ref.y,-1);}
+      if(cnt<=0) continue;
+      for(const kk of [kL,kL+1]){
+        const R0=row(kk), n=R0.length, c=rw+kk*pr; if(!n) continue;
+        const yEnd=shoe?R0[n-1]:R0[0]; if(hitW(c,yEnd)) continue;   // 該端已被佔用 → 往外一層
+        let placed=0;
+        for(let q=0;q<n&&placed<cnt&&left>0;q++){const y=R0[shoe?n-1-q:q]; if(hitW(c,y)) break; put(c,y,-1); placed++;}
+        break;
+      }
     }
   }
   if(left>0&&W.length){ // 迴繞放不下的匝數，接著照常排在外層
